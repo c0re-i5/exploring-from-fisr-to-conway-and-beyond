@@ -49,6 +49,18 @@ The same XOR/shift/mask operations underpin the systems that protect, compress, 
 
 **Topics:** Hamming codes (error correction) · Gray codes · CRC (polynomial arithmetic over GF(2)) · Shannon entropy & Huffman coding · Galois fields GF(2⁸) & Reed-Solomon codes · Zobrist hashing (chess engines) · consistent hashing (distributed systems)
 
+### 5. [`the_full_pipeline.py`](the_full_pipeline.py) — The Capstone
+
+Chains four techniques into one end-to-end pipeline that compresses, protects, verifies, hides, corrupts, and perfectly recovers a message.
+
+```
+Message → Huffman compress → CRC-32 checksum → Hamming protect → LSB stego hide
+    ⚡ 13 bit errors injected
+Extract → Hamming correct → CRC verify → Huffman decompress → ✓ Original message
+```
+
+Every stage pulls from a different chapter of this repo, demonstrating how these techniques compose in the real world — the same pipeline your phone runs in microseconds over WiFi.
+
 ### Reference
 
 [`fisr.txt`](fisr.txt) — The original `Q_rsqrt` function that started it all.
@@ -62,6 +74,7 @@ python bit_tricks_demo.py
 python conway_base13_deep_dive.py
 python practical_applications.py
 python deeper_foundations.py
+python the_full_pipeline.py
 ```
 
 Pre-generated output is in the [`output/`](output/) folder if you just want to read the results.
