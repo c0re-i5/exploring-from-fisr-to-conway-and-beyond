@@ -306,6 +306,9 @@ def chapter2_gray_codes():
         for gen in range(generations):
             # Evaluate fitness
             if use_gray:
+                # Decode Gray-coded chromosome to get actual x value.
+                # This is the whole point: Gray coding prevents the
+                # "Hamming cliff" where adjacent values differ in many bits.
                 decoded = [from_gray(ind) for ind in pop]
             else:
                 decoded = list(pop)
@@ -535,6 +538,7 @@ def chapter4_information_theory():
     print(f"\n  ── Building a Huffman Code ──\n")
 
     class HuffmanNode:
+        """Node in a Huffman tree. Leaf nodes have char set; internal nodes link left/right children."""
         def __init__(self, char=None, freq=0, left=None, right=None):
             self.char = char
             self.freq = freq
@@ -542,6 +546,12 @@ def chapter4_information_theory():
             self.right = right
 
     def build_huffman(data):
+        """Build a Huffman tree from byte data.
+
+        Returns a dict of {byte: bit_string} codes where frequent bytes
+        get shorter codes. This is a simple O(n²) implementation using
+        sorted lists — production code uses a priority queue.
+        """
         counts = Counter(data)
         # Create leaf nodes
         nodes = [HuffmanNode(char=ch, freq=freq) for ch, freq in counts.items()]
@@ -667,7 +677,13 @@ def chapter5_galois():
     GF_POLY = 0x11B  # x⁸ + x⁴ + x³ + x + 1 (used by AES)
 
     def gf_mul(a, b):
-        """Multiply two elements in GF(2⁸) using shift-and-XOR."""
+        """Multiply two elements in GF(2⁸) using shift-and-XOR.
+
+        Works like long multiplication but over GF(2): XOR replaces addition
+        (no carries). When a would overflow 8 bits, we reduce modulo the
+        irreducible polynomial (only the low 8 bits, since the x⁸ term is
+        implicit in the 0x11B representation).
+        """
         result = 0
         for _ in range(8):
             if b & 1:
@@ -822,7 +838,9 @@ def chapter6_zobrist():
             for square in range(64):
                 zobrist_table[(color, piece, square)] = random.getrandbits(64)
 
-    zobrist_side = random.getrandbits(64)  # whose turn it is
+    # Random value XOR'd into the hash when it's black's turn to move.
+    # Distinguishes positions that are identical except for whose turn it is.
+    zobrist_side = random.getrandbits(64)
 
     def square_name(sq):
         return chr(ord('a') + sq % 8) + str(sq // 8 + 1)
@@ -995,7 +1013,7 @@ def chapter7_consistent_hashing():
             # Binary search for the first server hash >= key hash
             idx = bisect.bisect_left(self.sorted_hashes, h)
             if idx >= len(self.sorted_hashes):
-                idx = 0  # wrap around the ring
+                idx = 0  # wrap around the ring (ring topology: last → first)
             return self.ring[self.sorted_hashes[idx]]
 
     # ── Demo: Build a cluster ──

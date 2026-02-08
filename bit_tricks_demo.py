@@ -90,10 +90,15 @@ def part2_power_hacks():
     """)
 
     def fast_power(x, p):
+        """Approximate x^p using IEEE 754 bit manipulation.
+
+        0x3F800000 is float(1.0) as an integer. Subtracting it extracts the
+        log-proportional part of the exponent, which we scale by p, then
+        shift back. Same principle as Carmack's 0x5f3759df trick.
+        """
         i = float_to_int(x)
         i = int(p * (i - 0x3F800000)) + 0x3F800000
-        # Clamp to valid float range
-        i = max(0x00800000, min(0x7F000000, i))
+        i = max(0x00800000, min(0x7F000000, i))  # clamp to valid float range
         return int_to_float(i)
 
     powers = [0.5, 2.0, 3.0, -1.0, -0.5, 1/3]
@@ -184,13 +189,14 @@ def part3_integer_tricks():
     print("  Smears the highest set bit downward, then adds 1:\n")
 
     def next_pow2(n):
-        n -= 1
-        n |= n >> 1
-        n |= n >> 2
-        n |= n >> 4
+        """Round up to the next power of 2 by smearing the highest bit rightward."""
+        n -= 1          # handle exact powers of 2
+        n |= n >> 1     # smear top bit down by 1, 2, 4, 8, 16 positions
+        n |= n >> 2     # after all shifts, all bits below the original
+        n |= n >> 4     # highest bit are set (e.g. 0b10000 → 0b11111)
         n |= n >> 8
         n |= n >> 16
-        return n + 1
+        return n + 1    # adding 1 to all-ones gives the next power of 2
 
     for n in [3, 5, 7, 9, 100, 1000, 1023, 1025]:
         result = next_pow2(n)
@@ -221,8 +227,15 @@ def part4_branchless():
     print("       Use that as a mask to select between a and b.\n")
 
     def bl_min(a, b):
+        """Branchless minimum using arithmetic right-shift as a conditional mask.
+
+        (a - b) >> 31 is all-ones if a < b (negative), all-zeros otherwise.
+        ANDing with (a - b) gives either (a - b) or 0, selecting the smaller.
+        """
         return b + ((a - b) & ((a - b) >> 31))
+
     def bl_max(a, b):
+        """Branchless maximum — same trick as bl_min, inverted."""
         return a - ((a - b) & ((a - b) >> 31))
 
     pairs = [(3, 7), (10, 2), (5, 5), (-3, 4), (100, -50)]
@@ -278,12 +291,18 @@ def part5_morton_codes():
     """)
 
     def spread_bits(x):
-        """Spread the bits of x apart, inserting 0s between each bit."""
+        """Spread the bits of x apart, inserting 0s between each bit.
+
+        Uses a cascade of shift-and-mask steps that progressively spread
+        bits apart by powers of 2. The masks isolate alternating groups
+        of bits at each stage (8, 4, 2, 1), doubling the spacing each time.
+        e.g. 0b1111 → 0b01010101
+        """
         x &= 0x0000FFFF
-        x = (x | (x << 8)) & 0x00FF00FF
-        x = (x | (x << 4)) & 0x0F0F0F0F
-        x = (x | (x << 2)) & 0x33333333
-        x = (x | (x << 1)) & 0x55555555
+        x = (x | (x << 8)) & 0x00FF00FF   # spread by 8
+        x = (x | (x << 4)) & 0x0F0F0F0F   # spread by 4
+        x = (x | (x << 2)) & 0x33333333   # spread by 2
+        x = (x | (x << 1)) & 0x55555555   # spread by 1
         return x
 
     def morton_encode(x, y):
@@ -336,7 +355,12 @@ def part6_hash_tricks():
 
     # --- Murmur-style hash finalizer ---
     def murmur_mix(h):
-        """The finalizer from MurmurHash3 — 3 shifts + 2 multiplies."""
+        """The finalizer from MurmurHash3 (Austin Appleby).
+
+        3 shifts + 2 multiplies. The magic constants 0x85EBCA6B and
+        0xC2B2AE35 were found by optimization to maximize avalanche
+        (each input bit affects ~50% of output bits).
+        """
         h ^= h >> 16
         h = (h * 0x85EBCA6B) & 0xFFFFFFFF
         h ^= h >> 13
@@ -425,7 +449,10 @@ def part7_swar():
     show_pixel("Pixel B", pixel_b)
 
     # The trick: average without overflow by shifting first, masking, then adding
-    MASK = 0xFEFEFEFE  # clears the lowest bit of each byte
+    # 0xFEFEFEFE clears the LSB of each byte channel (A, R, G, B) so that
+    # shifting right by 1 divides each channel independently without carries
+    # bleeding between channels.
+    MASK = 0xFEFEFEFE
     blended = ((pixel_a & MASK) >> 1) + ((pixel_b & MASK) >> 1)
     show_pixel("50% blend (SWAR)", blended)
 
@@ -439,6 +466,8 @@ def part7_swar():
     print("\n  ── Fast Brightness Halving ──")
     print("  Halve every channel at once: one shift, one mask.\n")
     bright = pack_argb(255, 200, 100, 50)
+    # 0x7F7F7F7F masks out the top bit of each byte after shift, preventing
+    # the alpha channel's bit from contaminating the red channel, etc.
     dimmed = (bright >> 1) & 0x7F7F7F7F
     show_pixel("Original", bright)
     show_pixel("Half brightness", dimmed)
@@ -454,6 +483,12 @@ def part7_swar():
     """)
 
     def has_zero_byte(v):
+        """Check if any of the 4 bytes in a 32-bit word is zero — in parallel.
+
+        Subtracting 0x01010101 causes a borrow from the high bit of any zero
+        byte. ANDing with ~v and 0x80808080 isolates only those borrow signals,
+        filtering out false positives from non-zero bytes.
+        """
         return ((v - 0x01010101) & ~v & 0x80808080) != 0
 
     test_words = [
@@ -502,6 +537,10 @@ def part8_debruijn():
     DE_BRUIJN = 0x077CB531
     TABLE = [0] * 32
     for i in range(32):
+        # Multiplying a single-bit value by the De Bruijn constant shifts a
+        # unique 5-bit window to the top of the 32-bit word. >> 27 extracts
+        # those top 5 bits as an index (0-31), giving each bit position a
+        # unique table slot.
         TABLE[((1 << i) * DE_BRUIJN >> 27) & 0x1F] = i
 
     def find_bit_position(v):

@@ -155,8 +155,10 @@ def conway_f(digits):
     rest = tail[1:]
     d_pos = rest.index(10)
 
+    # Reconstruct integer part from positional digits (base-10)
     integer_part = sum(d * (10 ** (d_pos - 1 - i)) for i, d in enumerate(rest[:d_pos]))
     frac_digits = rest[d_pos + 1:]
+    # Reconstruct fractional part: each digit is one decimal place deeper
     frac_part = sum(d * (10 ** -(i + 1)) for i, d in enumerate(frac_digits))
 
     return sign * (integer_part + frac_part)
@@ -199,7 +201,8 @@ def encode_for_conway(target_value, prefix_digits=None):
             temp //= 10
         int_digits.reverse()
 
-    # Convert fractional part to base-10 digits (up to some precision)
+    # Extract base-10 fractional digits by repeated multiplication
+    # (standard algorithm: multiply by 10, take integer part, repeat)
     frac_digits = []
     remainder = frac_part
     for _ in range(10):

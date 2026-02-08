@@ -21,9 +21,16 @@ SEPARATOR = "=" * 72
 
 # ─── Utility: Carmack-style bit reinterpretation ─────────────────────────────
 def float_to_int(f):
+    """Reinterpret a float's raw bits as a 32-bit signed integer.
+
+    This is the Python equivalent of Carmack's *(long *)&y — the same
+    memory, read as a different type. Uses struct.pack/unpack because
+    Python doesn't allow raw pointer casts.
+    """
     return struct.unpack('>i', struct.pack('>f', f))[0]
 
 def int_to_float(i):
+    """Reinterpret a 32-bit signed integer's raw bits as a float."""
     return struct.unpack('>f', struct.pack('>i', i))[0]
 
 
@@ -39,31 +46,50 @@ def app1_fast_math():
 
     # ── Fast inverse square root (the original) ──
     def fast_rsqrt(x):
+        """Fast inverse square root — the original Carmack/Quake III trick.
+
+        0x5f3759df encodes a clever initial guess using the IEEE 754 exponent.
+        The Newton step refines it to ~0.17% accuracy.
+        See bit_tricks_demo.py for the full derivation.
+        """
         i = float_to_int(x)
-        i = 0x5f3759df - (i >> 1)
+        i = 0x5f3759df - (i >> 1)   # initial guess via bit hack
         y = int_to_float(i)
-        y = y * (1.5 - 0.5 * x * y * y)  # Newton step
+        y = y * (1.5 - 0.5 * x * y * y)  # one Newton-Raphson refinement
         return y
 
     # ── Fast square root ──
     def fast_sqrt(x):
+        """Fast square root using a sqrt-specific magic constant.
+
+        0x1FBD1DF5 is the sqrt analogue of Carmack's 0x5f3759df — derived
+        the same way (halving the exponent bias, but for x^0.5 instead of
+        x^-0.5). The Newton step uses the Babylonian method: y = (y + x/y)/2.
+        """
         if x <= 0:
             return 0.0
         i = float_to_int(x)
-        i = (i >> 1) + 0x1FBD1DF5
+        i = (i >> 1) + 0x1FBD1DF5    # initial guess via exponent manipulation
         y = int_to_float(i)
-        y = 0.5 * (y + x / y)  # Newton step
+        y = 0.5 * (y + x / y)        # one Babylonian/Newton refinement
         return y
 
     # ── Fast log2 ──
     def fast_log2(x):
+        """Fast log₂(x) by reading the IEEE 754 exponent directly.
+
+        0x3F800000 = float(1.0) as integer (exponent bias point).
+        0x00800000 = 2²³ (number of mantissa bits). Dividing by it
+        converts the integer exponent field into the actual log value.
+        """
         i = float_to_int(x)
         return (i - 0x3F800000) / 0x00800000
 
     # ── Fast 2^x ──
     def fast_pow2(x):
+        """Fast 2^x — the inverse of fast_log2."""
         i = int(x * 0x00800000) + 0x3F800000
-        i = max(0x00800001, min(0x7EFFFFFF, i))
+        i = max(0x00800001, min(0x7EFFFFFF, i))  # clamp to valid float range
         return int_to_float(i)
 
     # ── Fast ln(x) ──
@@ -72,17 +98,23 @@ def app1_fast_math():
 
     # ── Fast x^p (arbitrary power) ──
     def fast_pow(base, exp):
+        """Fast base^exp for arbitrary power — generalized Carmack trick."""
         i = float_to_int(base)
         i = int(exp * (i - 0x3F800000)) + 0x3F800000
-        i = max(0x00800001, min(0x7EFFFFFF, i))
+        i = max(0x00800001, min(0x7EFFFFFF, i))  # clamp to valid float range
         return int_to_float(i)
 
     # ── Fast reciprocal ──
     def fast_recip(x):
+        """Fast reciprocal (1/x) using a magic constant from the same family.
+
+        0x7EF311C3 is the reciprocal analogue of 0x5f3759df. Found by
+        the same algebraic analysis of the IEEE 754 exponent bias.
+        """
         i = float_to_int(x)
-        i = 0x7EF311C3 - i        # magic constant for 1/x
+        i = 0x7EF311C3 - i             # magic constant for 1/x
         y = int_to_float(i)
-        y = y * (2.0 - x * y)     # Newton step
+        y = y * (2.0 - x * y)          # one Newton-Raphson refinement
         return y
 
     # ── Fast sigmoid (used in neural networks) ──
@@ -195,11 +227,17 @@ def app2_spatial_index():
 
     # ── Morton encoding for 2D coordinates ──
     def spread_bits(x):
+        """Interleave zero bits between each bit of x for Morton encoding.
+
+        Each mask isolates alternating groups and shifts them apart
+        progressively. Result: bits of x occupy even positions, leaving
+        odd positions free for the y coordinate's bits.
+        """
         x &= 0x0000FFFF
-        x = (x | (x << 8)) & 0x00FF00FF
-        x = (x | (x << 4)) & 0x0F0F0F0F
-        x = (x | (x << 2)) & 0x33333333
-        x = (x | (x << 1)) & 0x55555555
+        x = (x | (x << 8)) & 0x00FF00FF   # spread by 8
+        x = (x | (x << 4)) & 0x0F0F0F0F   # spread by 4
+        x = (x | (x << 2)) & 0x33333333   # spread by 2
+        x = (x | (x << 1)) & 0x55555555   # spread by 1
         return x
 
     def morton_encode(x, y):
@@ -207,6 +245,7 @@ def app2_spatial_index():
 
     def morton_decode(z):
         def compact_bits(x):
+            """Reverse of spread_bits: extract every other bit into a dense value."""
             x &= 0x55555555
             x = (x | (x >> 1)) & 0x33333333
             x = (x | (x >> 2)) & 0x0F0F0F0F
@@ -432,6 +471,7 @@ def app3_steganography():
         return encoded
 
     def decode_mixed_radix(encoded, base=256):
+        """Extract hidden message from mixed-radix encoded integers."""
         message = ""
         for val in encoded:
             byte_val = val % base   # Extract the hidden channel
@@ -1016,9 +1056,15 @@ def app7_compression():
         return (n << 1) ^ (n >> 31)  # Bit tricks! Shift + XOR
 
     def zigzag_decode(n):
+        """Reverse zigzag encoding: unsigned back to signed."""
         return (n >> 1) ^ -(n & 1)  # Reverse: shift + mask + XOR
 
     def delta_encode(values):
+        """Store differences between consecutive values instead of absolutes.
+
+        Sorted or slowly-changing data becomes small deltas, which compress
+        much better with VarInt encoding.
+        """
         result = [values[0]]
         for i in range(1, len(values)):
             result.append(values[i] - values[i-1])
